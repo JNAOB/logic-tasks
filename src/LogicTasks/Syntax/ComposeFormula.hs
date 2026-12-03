@@ -32,7 +32,7 @@ import Trees.Print (transferToPicture, display)
 import Tasks.ComposeFormula.Config (ComposeFormulaInst(..), ComposeFormulaConfig, checkComposeFormulaConfig)
 import Trees.Helpers (collectLeaves, collectUniqueBinOpsInSynTree)
 import Data.Containers.ListUtils (nubOrd)
-import LogicTasks.Syntax.TreeToFormula (cacheTree)
+import LogicTasks.Syntax.TreeToFormula (cacheTree, cacheTrees)
 import Data.Foldable (for_)
 import Formula.Parsing (Parse(parser), formulaListSymbolParser)
 import Formula.Parsing.Delayed (Delayed, withDelayedSucceeding, parseDelayedWithAndThen, complainAboutMissingParenthesesIfNotFailingOn)
@@ -52,20 +52,20 @@ description inputHelp path ComposeFormulaInst{..} = do
       german $ " gehängt. Einmal " ++ derDie ++" eine " ++ gTreeOrFormula ++" links und " ++ derDie ++" andere " ++ gTreeOrFormula ++" rechts, und einmal genau andersherum."
 
     instruct $ do
-      english $ "This is the first " ++ eTreeOrFormula ++ ":"
-      german $ "Dies ist " ++ derDie ++ " erste " ++ gTreeOrFormula ++ ":"
+      english $ "These are the first and the second " ++ eTreeOrFormula ++ ":"
+      german $ "Dies sind " ++ derDie ++ " erste und " ++ derDie ++ " zweite " ++ gTreeOrFormula ++ ":"
 
-    case leftTreeImage of
-      Nothing -> paragraph $ code $ display leftTree
-      Just image' -> image $=<< cacheTree image' path
-
-    instruct $ do
-      english $ "This is the second " ++ eTreeOrFormula ++ ":"
-      german $ "Dies ist " ++ derDie ++ " zweite " ++ gTreeOrFormula ++ ":"
-
-    case rightTreeImage of
-      Nothing -> paragraph $ code $ display rightTree
-      Just image' -> image $=<< cacheTree image' path
+    case (leftTreeImage, rightTreeImage) of
+      (Just leftImage, Just rightImage) ->
+        image $=<< cacheTrees leftImage rightImage path
+      _ -> do
+        (case leftTreeImage of
+          Nothing     -> paragraph $ code $ display leftTree
+          Just image' -> image $=<< cacheTree image' path)
+        *>
+        (case rightTreeImage of
+          Nothing     -> paragraph $ code $ display rightTree
+          Just image' -> image $=<< cacheTree image' path)
 
     instruct $ do
       english $ "Build the corresponding formulas for the two resulting trees" ++ onListsEng ++ ". "
@@ -86,7 +86,7 @@ description inputHelp path ComposeFormulaInst{..} = do
         pure()
       )
 
-    when inputHelp $ paragraph $ indent $ do
+    when inputHelp $ paragraph $ do
       translate $ do
         english "A solution attempt could look like this: "
         german "Ein Lösungsversuch könnte beispielsweise so aussehen: "

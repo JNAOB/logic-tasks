@@ -155,6 +155,23 @@ completeGrade' path inst sol
         correctTree = tree inst
 
 
+cacheTrees :: (MonadCache m, MonadLatexSvg m) => String -> String -> FilePath -> m FilePath
+cacheTrees leftTree rightTree path = cache path ext "trees-" withTreeEnv $ renderLatexSvg Nothing (Just treeOptions)
+  where
+    ext = showDigest (sha1 . fromString $ withTreeEnv) ++ ".svg"
+
+    withTreeEnv =
+      "\\setlength{\\fboxsep}{5mm}"
+      ++ "\\setlength{\\fboxrule}{0.4pt}"
+      ++ "\\begin{tabular}{c@{\\hspace{10mm}}c}"
+      ++ "1 & 2 \\\\[3mm]"
+      ++ "\\fbox{\\begin{forest}" ++ leftTree ++ "\\end{forest}}"
+      ++ " & "
+      ++ "\\fbox{\\begin{forest}" ++ rightTree ++ "\\end{forest}}"
+      ++ "\\end{tabular}"
+
+    treeOptions =
+      FormulaOptions "\\usepackage[linguistics]{forest}" Nothing
 
 cacheTree :: (MonadCache m, MonadLatexSvg m) => String -> FilePath -> m FilePath
 cacheTree tree path = cache path ext "tree-" withTreeEnv $ renderLatexSvg Nothing $ Just treeOptions
