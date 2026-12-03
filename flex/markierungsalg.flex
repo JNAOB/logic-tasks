@@ -28,7 +28,7 @@ data AlgorithmOutput = Satisfiable | Unsatisfiable
 
 instance RenderMessage a AlgorithmOutput where
     renderMessage _ ("de":_) Satisfiable   = "erfüllbar"
-    renderMessage _ ("de":_) Unsatisfiable = "unerfüllbar"    
+    renderMessage _ ("de":_) Unsatisfiable = "unerfüllbar"
     renderMessage _ _        Satisfiable   = "satisfiable"
     renderMessage _ _        Unsatisfiable = "unsatisfiable"
 
