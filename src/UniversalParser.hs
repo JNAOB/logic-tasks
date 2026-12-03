@@ -161,7 +161,7 @@ backImplicationParser = token (void (string "<=") <* notFollowedBy (char '>')) <
 biImplicationParser :: Parser ()
 biImplicationParser =
       tokenSymbol "<=>"
-  <|> keyword "iff" <|> keyword "gdw" <|> keyword "⇔"
+  <|> keyword "iff" <|> keyword "gdw" <|> tokenSymbol "⇔"
   <?> "BiImplication"
 
 negationParser :: Parser ()
