@@ -107,7 +107,7 @@ checkSemantics _ taskData submittedClause =
                 else do
                     refuse $ indent $ translate $ do
                         german "Die Resolution ist nicht korrekt."
-                        english "Die Resolution is not correct."
+                        english "The Resolution is not correct."
                     pure 0.0
   where
     displaySolution = when (showSolution taskData) $ do
