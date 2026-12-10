@@ -161,6 +161,7 @@ checkers = [i|
 {-\# LANGUAGE ApplicativeDo \#-}
 {-\# LANGUAGE RecordWildCards \#-}
 {-\# LANGUAGE LambdaCase \#-}
+{-\# LANGUAGE OverloadedStrings \#-}
 
 module Check (checkSyntax, checkSemantics) where
 
@@ -177,6 +178,7 @@ import Horn
 import LogicTasks.Formula (TruthValue(..))
 import Trees.Types (BinOp(..), SynTree(..))
 import Trees.Print (simplestDisplay)
+import Yesod (RenderMessage (renderMessage))
 
 import qualified Data.List.Extra as List (replace, dropEnd)
 
@@ -214,12 +216,6 @@ checkSyntax TaskData{..} Submission{..} = do
             "Die Formel sei unerfüllbar, dennoch wurde eine erfüllende Belegung (Modell) angegeben."
         english $ "Contradiction found: " ++
             "The formula is said to be unsatisfiable, yet a satisfying assignment (model) was provided."
-    let previousSteps = concatMap snd (List.dropEnd 1 stepsSubmitted)
-        remainingClauses = foldl doStep (getClauses formula) previousSteps
-
-    checking (output == Unsatisfiable && '0' `elem` getFacts remainingClauses) $ do
-        german "Der Markierungsalgorithmus muss abgebrochen werden, sobald ein Widerspruch hergeleitet wurde."
-        english "The marking algorithm must terminate as soon as a contradiction has been derived."
 
     paragraph $ translate $ do
         german "Die Einsendung wird interpretiert als:"
@@ -237,9 +233,8 @@ checkSyntax TaskData{..} Submission{..} = do
     pure ()
   where
     stepsSubmitted = zip [1..] (map unCharAnswer (catMaybes steps))
-    (germanOutput, englishOutput) = case output of
-      Unsatisfiable -> ("\\"unerfüllbar\\"","\\"unsatisfiable\\"")
-      Satisfiable -> ("\\"erfüllbar\\"","\\"satisfiable\\"")
+    germanOutput = show (renderMessage undefined ["de"] output)
+    englishOutput = show (renderMessage undefined ["en"] output)
     (germanWith, englishWith, modelDisplay) = case model of
       Nothing -> ("","",pure ())
       Just m  -> ( ", mit"
@@ -297,6 +292,11 @@ checkSemantics _ TaskData{solution = Solution{..},..} Submission{..} = do
     checking (isJust model && sort (map fst $ fromJust model) /= allAtomics) $ do
         german "Hinweis: Im Modell muss jede atomare Teilformel genau einmal vorkommen."
         english "Hint: The model must contain each atomic subformula exactly once."
+    let contradictionAtoms = [getAllAtomics [a] | Binary Impl a (Leaf '0') <- clauses]
+        previousAtoms = concat (List.dropEnd 1 marked)
+    checking (output == Unsatisfiable && any (all (`elem` previousAtoms)) contradictionAtoms) $ do
+        german "Wenn die bisherigen Markierungen korrekt sind, hätte der Markierungsalgorithmus bereits früher abgebrochen werden müssen."
+        english "If the preceding markings are correct, the marking algorithm should have terminated earlier."
     |]
 
     solutionCode :: String
