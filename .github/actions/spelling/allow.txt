@@ -92,3 +92,8 @@ xit
 xor
 XOR
 Yesod
+setlength
+fboxsep
+fboxrule
+hspace
+fbox
