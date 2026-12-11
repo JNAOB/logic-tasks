@@ -52,7 +52,7 @@ description inputHelp path ComposeFormulaInst{..} = do
       german $ " gehängt. Einmal " ++ derDie ++" eine " ++ gTreeOrFormula ++" links und " ++ derDie ++" andere " ++ gTreeOrFormula ++" rechts, und einmal genau andersherum."
 
     instruct $ do
-      english $ "These are the first and the second " ++ eTreesOrFormula ++ ":"
+      english $ "These are the first and the second " ++ eTreeOrFormula ++ ":"
       german $ "Dies sind " ++ derDie ++ " erste und " ++ derDie ++ " zweite " ++ gTreeOrFormula ++ ":"
 
     case (leftTreeImage, rightTreeImage) of
