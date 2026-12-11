@@ -1,5 +1,6 @@
 {-# LANGUAGE ApplicativeDo #-}
 {-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE NondecreasingIndentation #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module LogicTasks.Syntax.ComposeFormula where
@@ -52,28 +53,33 @@ description inputHelp path ComposeFormulaInst{..} = do
       german $ " gehängt. Einmal " ++ derDie ++" eine " ++ gTreeOrFormula ++" links und " ++ derDie ++" andere " ++ gTreeOrFormula ++" rechts, und einmal genau andersherum."
 
     case (leftTreeImage, rightTreeImage) of
-      (Just leftImage, Just rightImage) -> do
-        instruct $ do
-          english $ "These are the two " ++ eTreesOrFormulas ++ ":"
-          german $ "Dies sind die beiden " ++ gTreesOrFormulas ++ ":"
-        *>
-        (image $=<< cacheTrees leftImage rightImage path)
-      _ -> do
-        instruct $ do
-          english $ "This is the first " ++ eTreeOrFormula ++ ":"
-          german $ "Dies ist " ++ derDie ++ " erste " ++ gTreeOrFormula ++ ":"
-        *>
-        (case leftTreeImage of
-          Nothing     -> paragraph $ code $ display leftTree
-          Just image' -> image $=<< cacheTree image' path)
-        *>
-        instruct (do
-          english $ "This is the second " ++ eTreeOrFormula ++ ":"
-          german $ "Dies ist " ++ derDie ++ " zweite " ++ gTreeOrFormula ++ ":")
-        *>
-        (case rightTreeImage of
-          Nothing     -> paragraph $ code $ display rightTree
-          Just image' -> image $=<< cacheTree image' path)
+     (Just leftImage, Just rightImage) ->
+      instruct (do
+      english $ "These are the two " ++ eTreesOrFormulas ++ ":"
+      german $ "Dies sind die beiden " ++ gTreesOrFormulas ++ ":"
+      )
+      *>
+      (image $=<< cacheTrees leftImage rightImage path)
+     _ -> do
+      instruct (do
+      english $ "This is the first " ++ eTreeOrFormula ++ ":"
+      german $ "Dies ist " ++ derDie ++ " erste " ++ gTreeOrFormula ++ ":"
+      )
+      *>
+      (case leftTreeImage of
+       Nothing     -> paragraph $ code $ display leftTree
+       Just image' -> image $=<< cacheTree image' path
+      )
+      *>
+      instruct (do
+      english $ "This is the second " ++ eTreeOrFormula ++ ":"
+      german $ "Dies ist " ++ derDie ++ " zweite " ++ gTreeOrFormula ++ ":"
+      )
+      *>
+      (case rightTreeImage of
+       Nothing     -> paragraph $ code $ display rightTree
+       Just image' -> image $=<< cacheTree image' path
+      )
 
     instruct $ do
       english $ "Build the corresponding formulas for the two resulting trees" ++ onListsEng ++ ". "
