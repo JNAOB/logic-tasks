@@ -55,7 +55,7 @@ description inputHelp path ComposeFormulaInst{..} = do
     case (leftTreeImage, rightTreeImage) of
      (Just leftImage, Just rightImage) ->
       instruct (do
-      english $ "These are the two " ++ eTreesOrFormulas ++ ":"
+      english $ "These are the two " ++ eTreesOrFormulas ++ ":" -- actually definitely trees, not formulas
       german $ "Dies sind die beiden " ++ gTreesOrFormulas ++ ":"
       )
       *>
@@ -67,9 +67,8 @@ description inputHelp path ComposeFormulaInst{..} = do
       )
       *>
       (case leftTreeImage of
-       Nothing     -> paragraph $ code $ display leftTree
-       Just image' -> image $=<< cacheTree image' path
-      )
+       Nothing -> paragraph $ code $ display leftTree
+       Just image' -> image $=<< cacheTree image' path)
       *>
       instruct (do
       english $ "This is the second " ++ eTreeOrFormula ++ ":"
@@ -77,9 +76,8 @@ description inputHelp path ComposeFormulaInst{..} = do
       )
       *>
       (case rightTreeImage of
-       Nothing     -> paragraph $ code $ display rightTree
-       Just image' -> image $=<< cacheTree image' path
-      )
+       Nothing -> paragraph $ code $ display rightTree
+       Just image' -> image $=<< cacheTree image' path)
 
     instruct $ do
       english $ "Build the corresponding formulas for the two resulting trees" ++ onListsEng ++ ". "
