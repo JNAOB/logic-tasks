@@ -164,7 +164,7 @@ cacheTrees leftTree rightTree path = cache path ext "trees-" withTreeEnv $ rende
       "\\setlength{\\fboxsep}{5mm}"
       ++ "\\setlength{\\fboxrule}{0.4pt}"
       ++ "\\begin{tabular}{c@{\\hspace{10mm}}c}"
-      ++ "1 & 2 \\\\[3mm]"
+      ++ "1. & 2. \\\\[3mm]"
       ++ "\\fbox{\\begin{forest}" ++ leftTree ++ "\\end{forest}}"
       ++ " & "
       ++ "\\fbox{\\begin{forest}" ++ rightTree ++ "\\end{forest}}"
