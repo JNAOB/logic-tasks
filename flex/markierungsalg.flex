@@ -295,8 +295,8 @@ checkSemantics _ TaskData{solution = Solution{..},..} Submission{..} = do
     let contradictionAtoms = [getAllAtomics [a] | Binary Impl a (Leaf '0') <- clauses]
         previousAtoms = concat (List.dropEnd 1 marked)
     checking (output == Unsatisfiable && any (all (`elem` previousAtoms)) contradictionAtoms) $ do
-        german "Wenn die bisherigen Markierungen korrekt sind, hätte der Markierungsalgorithmus bereits früher abgebrochen werden müssen."
-        english "If the preceding markings are correct, the marking algorithm should have terminated earlier."
+        german "Wenn die bisherigen Markierungen korrekt sind, hätte der Algorithmus bereits früher abgebrochen werden müssen."
+        english "If the preceding markings are correct, the algorithm should have terminated earlier."
     |]
 
     solutionCode :: String
