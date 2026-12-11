@@ -51,13 +51,13 @@ description inputHelp path ComposeFormulaInst{..} = do
       german $ showOperator operator
       german $ " gehängt. Einmal " ++ derDie ++" eine " ++ gTreeOrFormula ++" links und " ++ derDie ++" andere " ++ gTreeOrFormula ++" rechts, und einmal genau andersherum."
 
-    instruct $ do
-      english $ "These are the first and the second " ++ eTreeOrFormula ++ ":"
-      german $ "Dies sind " ++ derDie ++ " erste und " ++ derDie ++ " zweite " ++ gTreeOrFormula ++ ":"
-
     case (leftTreeImage, rightTreeImage) of
-      (Just leftImage, Just rightImage) ->
-        image $=<< cacheTrees leftImage rightImage path
+      (Just leftImage, Just rightImage) -> do
+        instruct $ do
+          english $ "These are the two " ++ eTreesOrFormulas ++ ":"
+          german $ "Dies sind die beiden " ++ gTreesOrFormulas ++ ":"
+        *>
+        (image $=<< cacheTrees leftImage rightImage path)
       _ -> do
         instruct $ do
           english $ "This is the first " ++ eTreeOrFormula ++ ":"
