@@ -237,7 +237,6 @@ checkSyntax TaskData{..} Submission{..} = do
   #{if printFeedbackImmediately then findContradictions True "submittedParts" else ""}
   pure ()
 
-
 truthValuesToBinaryToIndex :: [Bool] -> Int
 truthValuesToBinaryToIndex =
   foldl (\\acc value -> acc * 2 + if value then 1 else 0) 0
@@ -353,7 +352,6 @@ import LogicTasks.Keys (basicOpKey, arrowsKey)
 
 import Global
 import TaskSettings ( tableRequired )
-
 
 
 description :: OutputCapable m => FilePath -> TaskData -> LangM m

@@ -361,7 +361,6 @@ checkSyntax (_, hints, _) (Table xs,f,n) = do
     solutionAtoms = #{show $ toList fSol} --ignore-length
 
 
-
 checkSemantics :: OutputCapable m => a -> (b,[String],[Namen]) -> Submission -> Rated m
 checkSemantics _ (_,hints,nSol) (Table xs,f,n) = do
     #{if tableRequired then checkTruthTableSemantic else ""}
