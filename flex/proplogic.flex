@@ -386,8 +386,8 @@ checkSemantics _ (_,hints,nSol) (Table xs,f,n) = do
       (False,IndefiniteArticle,) . flip (++) (show nSol) <$>
         #{if showSolution
             then Just ("Formel: " ++ simplestDisplay fSol ++ "\n"
-                  ++ (if tableRequired then "K" else "Optional k")
-                  ++ "orrekte Einträge in Wahrheitstafel.\nBegleitende: ")
+                  ++ (if tableRequired then "Korrekte" else "Optional korrekte")
+                  ++ " Einträge in Wahrheitstafel.\nBegleitende: ")
             else Nothing
          } --ignore-length
     replaceF (Just (Leaf 'F')) = Just f
