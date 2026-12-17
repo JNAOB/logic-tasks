@@ -225,7 +225,7 @@ checkers fSol = [i|
 module Check (checkSemantics, checkSyntax) where
 
 
-import Control.Monad                    (when)
+import Control.Monad                    (when, unless)
 import Control.OutputCapable.Blocks
 import Data.Containers.ListUtils        (nubOrd)
 import Data.Foldable                    (toList)
@@ -251,7 +251,7 @@ import Trees.Types (
 import qualified SAT.MiniSat            as Sat
 
 import Global
-
+import TaskSettings (tableRequired)
 
 
 correctColumn :: (SynTree BinOp Char,[Maybe TruthValue]) -> Bool
@@ -283,11 +283,7 @@ startingTable = #{startingTable} --ignore-length
 
 checkSyntax :: OutputCapable m => a -> Submission -> LangM m
 checkSyntax _ (Table xs,f,n) = do
-    when (atomicColumns == map reverse startingTable) $ refuse $ indent $ text $
-      "Die Spalten der atomaren Formeln sind invertiert. " ++
-      "Bitte legen Sie die Tafel so an wie in der Vorlesung vorgegeben."
-    assertion (nubOrd atomicRows == atomicRows) $ text
-      "Alle vollständig eingetragenen Belegungen kommen nur einmal in Tafel vor?"
+    #{if tableRequired then checkTruthTable else ""}
     assertion (notElem 'E' $ concatMap toList $ f : entered) $ text
       "Eva (E) kommt nicht in Formeln vor?"
     assertion (
@@ -295,7 +291,9 @@ checkSyntax _ (Table xs,f,n) = do
       all (`elem` solutionAtoms) (toList f)
       )
       $ text "Es wurden nur bekannte atomare Formeln genutzt?"
-    assertion (all noDuplicate entered) $ text
+    unless (not tableRequired && all (all (==Nothing)) atomicRows) $ assertion (nubOrd atomicRows == atomicRows) $ text
+      "Alle vollständig eingetragenen Belegungen kommen nur einmal in Tafel vor?"
+    unless (not tableRequired && all (== Nothing) mColumns) $ assertion (all noDuplicate entered) $ text
       "Tabellenspalten existieren nur einmal?"
     assertion (not (null n)) $ text
       "Es wurde mindestens ein Name angekreuzt? (Alleine gehen ist ausgeschlossen.)"
@@ -312,14 +310,12 @@ checkSyntax _ (Table xs,f,n) = do
 
 checkSemantics :: OutputCapable m => a -> (b,c,[Namen]) -> Submission -> Rated m
 checkSemantics _ (_,_,nSol) (Table xs,f,n) = do
-    let correctStart = take #{staticColumns} columns == startingTable
-    #{checkType} correctStart $ text
-      "Spalten der atomaren Formeln ergeben sinnvolle Wahrheitstafel?"
+    #{if tableRequired then checkTruthTableSemantic else ""}
     let subFormulas = all (\\e -> e `isSubFormula` f || e `elem` negations) $ catMaybes $ dropStatic replaceFAll
-    #{checkType} subFormulas $ text
+    unless (not tableRequired && all (== Nothing) (dropStatic headers)) $ #{checkType} subFormulas $ text
       "Als weitere Tabellenspalten kommen (neben negierten atomaren Formeln) nur Teilformeln der Gesamtformel vor?"
     let correctValues = all correctColumn zippedEntries && not (all (null . catMaybes . snd) zippedEntries)
-    #{checkType} correctValues $ text
+    unless (not tableRequired && all (all (== Nothing)) (dropStatic columns)) $ #{checkType} correctValues $ text
       "Tafel ist gefüllt und Tabellenspalten enthalten nur korrekt ermittelte Wahrheitswerte?"
     yesNo (all (`elem` f) "ABCD") $ text
        "Gesamtformel enthält alle vorkommenden atomaren Formeln?"
@@ -327,8 +323,7 @@ checkSemantics _ (_,_,nSol) (Table xs,f,n) = do
     yesNo correctFormula $ text "Gesamtformel ist korrekt?"
     let correctNames = n == nSol
     yesNo correctNames $ text "Die Auflistung der Begleitenden ist korrekt?"
-    let correct = filter id [correctStart, correctFormula, correctNames, correctValues]
-    let points = fromIntegral (length correct) % 4
+    #{correctTask}
     res <- printSolutionAndAssertWithMinimum (MinimumThreshold (1 % 4)) maybeAnswer points
     pure res
   where
@@ -336,7 +331,9 @@ checkSemantics _ (_,_,nSol) (Table xs,f,n) = do
     maybeAnswer =
       (False,IndefiniteArticle,) . flip (++) (show nSol) <$>
         #{if showSolution
-            then Just ("Formel: " ++ simplestDisplay fSol ++ "\nKorrekte Einträge in Wahrheitstafel.\nBegleitende: ")
+            then Just ("Formel: " ++ simplestDisplay fSol ++ "\n"
+                  ++ if tableRequired then "K" else "Optional k"
+                  ++ "orrekte Einträge in Wahrheitstafel.\nBegleitende: ")
             else Nothing
          } --ignore-length
     replaceF (Just (Leaf 'F')) = Just f
@@ -352,6 +349,35 @@ checkSemantics _ (_,_,nSol) (Table xs,f,n) = do
     checkType :: String
     checkType = if tableRequired then "assertion" else "yesNo"
 
+    checkTruthTable :: String
+    checkTruthTable =
+      [i|
+    when (atomicColumns == map reverse startingTable) $ refuse $ indent $ text $
+      "Die Spalten der atomaren Formeln sind invertiert. " ++
+      "Bitte legen Sie die Tafel so an wie in der Vorlesung vorgegeben."
+    assertion (nubOrd atomicRows == atomicRows) $ text
+      "Alle vollständig eingetragenen Belegungen kommen nur einmal in Tafel vor?"
+    |]
+
+    correctTask :: String
+    correctTask = if tableRequired then
+      [i|
+    let correct = filter id [correctStart, correctFormula, correctNames, correctValues]
+    let points = fromIntegral (length correct) % 4
+    |]
+    else
+      [i|
+    let correct = filter id [correctFormula, correctNames]
+    let points = fromIntegral (length correct) % 2
+    |]
+
+    checkTruthTableSemantic :: String
+    checkTruthTableSemantic =
+      [i|
+    let correctStart = take #{staticColumns} columns == startingTable
+    assertion correctStart $ text
+      "Spalten der atomaren Formeln ergeben sinnvolle Wahrheitstafel?"
+    |]
 =============================================
 
 {-# Language ApplicativeDo #-}
@@ -361,6 +387,7 @@ module Description (description) where
 
 import Control.OutputCapable.Blocks
 import LogicTasks.Keys                  (basicOpKey, arrowsKey)
+import TaskSettings (tableRequired)
 
 
 
@@ -385,11 +412,20 @@ description _ (legend,hints,_) = do
         arrowsKey
         pure()
       )
+    case tableRequired of
+      True ->
+        paragraph $ text
+          ("Wer geht mit Eva zum Konzert? Leiten Sie Ihr Ergebnis mittels der Wahrheitstafel her. " ++
+            "Kreuzen Sie dann alle Begleitenden in der Namensliste an.")
+      False ->
+        paragraph $ text
+          ( "Wer geht mit Eva zum Konzert? Kreuzen Sie alle Begleitenden in der Namensliste an. " ++
+            "Sie dürfen die bereitgestellte Wahrheitstafel nutzen, um das Ergebnis herzuleiten. " ++
+            "Das Ausfüllen der Tafel ist allerdings nicht verpflichtend und hat keinen Einfluss auf die Punktzahl. " ++
+            "Sie dürfen diese auch leer lassen, wenn Sie die Aufgabe anderweitig lösen können."
+          )
     paragraph $ text $
-      "Wer geht mit Eva zum Konzert? Leiten Sie Ihr Ergebnis mittels Wahrheitstafel her. " ++
-      "Kreuzen Sie dann alle Begleitenden in der Namensliste an."
-    paragraph $ text $
-      "Beim Ausfüllen der Wahrheitstafel können Spalten leer gelassen werden. " ++
+      "Beim " ++ (if tableRequired then "" else "eventuellen ") ++ "Ausfüllen der Wahrheitstafel können Spalten leer gelassen werden. " ++
       "Sollten Sie für die Eingabe einer Formelüberschrift mehr Platz benötigen, " ++
       "können Sie die kleineren Eingabefelder überspringen und eines der größeren nutzen."
     pure ()

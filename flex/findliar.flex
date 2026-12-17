@@ -59,9 +59,10 @@ staticColsEnd = 1
 totalColumns  = staticColumns + emptyColumns + staticColsEnd
 rows          = 2 ^ staticColumns
 
-showSolution, printFeedbackImmediately :: Bool
+showSolution, printFeedbackImmediately, tableRequired :: Bool
 showSolution             = True
 printFeedbackImmediately = True
+tableRequired         = True
 
 validateSettings :: OutputCapable m => LangM m
 validateSettings
@@ -232,24 +233,10 @@ checkSyntax :: OutputCapable m => TaskData -> Submission -> LangM m
 checkSyntax TaskData{..} Submission{..} = do
   assertion (all (all (`elem` ['A','B','C']) . atomics) (submittedFormula : submittedParts)) $ text
     "Alle angegebenen Formeln enthalten nur die bekannten atomaren Formeln A, B und C?"
-  when (nubOrd atomicRows /= atomicRows) $
-    refuse $ indent $ text $
-      "Mindestens eine Belegung kommt in der Wahrheitstafel mehrfach vor. " ++
-      "Es müssen alle Belegungen genau einmal vorkommen."
-  let theTable = #{startingTable} --ignore-length
-  when (atomicCols == map reverse theTable) $
-    refuse $ indent $ text $
-      "Die Spalten der atomaren Formeln sind invertiert. " ++
-      "Bitte legen Sie die Tafel so an wie in der Vorlesung vorgegeben."
-  assertion (atomicCols == theTable) $ text
-    "Spalten der atomaren Formeln ergeben eine korrekt geformte (aufsteigend geordnete) Wahrheitstafel?"
+  #{if tableRequired then checkTruthTable else ""}
   #{if printFeedbackImmediately then findContradictions True "submittedParts" else ""}
   pure ()
-  where
-    Table xs   = submittedTable
-    columns    = map snd xs
-    atomicCols = take #{staticColumns} columns
-    atomicRows = filter (notElem Nothing) $ transpose atomicCols
+
 
 truthValuesToBinaryToIndex :: [Bool] -> Int
 truthValuesToBinaryToIndex =
@@ -273,16 +260,10 @@ checkSemantics _ TaskData{..} Submission{..} = do
   yesNo correctFormula $ text
     "Gesamtformel ist korrekt zusammengestellt?"
   #{if not printFeedbackImmediately then findContradictions False "submittedParts" else ""}
-  let correctLast = drop #{staticColumns+emptyColumns} columns == generateTruthTable solutionValues
-  yesNo correctLast $ text
-    "Spalte F der Wahrheitstafel ist korrekt ausgefüllt?"
   let correctNames = identifiedLiars == listOfLiars
   yesNo correctNames $ text
     "Auswahl der Lügner ist korrekt?"
-  let points = (if and correctParts then 0.4 else 0.0) +
-               (if correctFormula   then 0.2 else 0.0) +
-               (if correctLast      then 0.2 else 0.0) +
-               (if correctNames     then 0.2 else 0.0)
+  #{correctTask}
   res <- printSolutionAndAssertWithMinimum (MinimumThreshold (1 % 4)) maybeAnswer points
   pure res
   where
@@ -312,6 +293,45 @@ checkSemantics _ TaskData{..} Submission{..} = do
     [] -> pure ()
     |]
 
+    checkTruthTable :: String
+    checkTruthTable =
+      [i|
+  let
+    Table xs   = submittedTable
+    columns    = map snd xs
+    atomicCols = take #{staticColumns} columns
+    atomicRows = filter (notElem Nothing) $ transpose atomicCols
+  when (nubOrd atomicRows /= atomicRows) $
+    refuse $ indent $ text $
+      "Mindestens eine Belegung kommt in der Wahrheitstafel mehrfach vor. " ++
+      "Es müssen alle Belegungen genau einmal vorkommen."
+  let theTable = #{startingTable} --ignore-length
+  when (atomicCols == map reverse theTable) $
+    refuse $ indent $ text $
+      "Die Spalten der atomaren Formeln sind invertiert. " ++
+      "Bitte legen Sie die Tafel so an wie in der Vorlesung vorgegeben."
+  assertion (atomicCols == theTable) $ text
+    "Spalten der atomaren Formeln ergeben eine korrekt geformte (aufsteigend geordnete) Wahrheitstafel?"
+    |]
+
+    correctTask :: String
+    correctTask = if tableRequired then
+      [i|
+  let correctLast = drop #{staticColumns+emptyColumns} columns == generateTruthTable solutionValues
+  yesNo correctLast $ text
+    "Spalte F der Wahrheitstafel ist korrekt ausgefüllt?"
+  let points = (if and correctParts then 0.4 else 0.0) +
+               (if correctFormula   then 0.2 else 0.0) +
+               (if correctLast      then 0.2 else 0.0) +
+               (if correctNames     then 0.2 else 0.0)
+    |]
+    else
+      [i|
+  let points = (if and correctParts then 0.5 else 0.0) +
+               (if correctFormula   then 0.25 else 0.0) +
+               (if correctNames     then 0.25 else 0.0)
+    |]
+
 startingTable :: [[Maybe TruthValue]]
 startingTable = map (Just . TruthValue . toEnum . digitToInt) <$>
   transpose (pad . (`showBin` "") <$> [0 .. rows - 1])
@@ -332,6 +352,8 @@ import Control.OutputCapable.Blocks
 import LogicTasks.Keys (basicOpKey, arrowsKey)
 
 import Global
+import TaskSettings ( tableRequired )
+
 
 
 description :: OutputCapable m => FilePath -> TaskData -> LangM m
@@ -346,10 +368,19 @@ description _ TaskData{..} = do
   paragraph $ text
     ("Übersetzen Sie die Hinweise und die Kombination dieser jeweils in eine aussagenlogische Formel. " ++
       "Geben Sie die Formeln in die entsprechend benannten Textfelder ein.")
-  paragraph $ text
-    ("Wer lügt? Leiten Sie Ihr Ergebnis mittels (aufsteigend geordneter) Wahrheitstafel her. " ++
-      "Füllen Sie dabei alle benannten Spalten vollständig aus. " ++
-      "Sie können Hilfsspalten verwenden. Kreuzen Sie anschließend die entsprechenden Namen an.")
+  case tableRequired of
+    True ->
+      paragraph $ text
+        ("Wer lügt? Leiten Sie Ihr Ergebnis mittels (aufsteigend geordneter) Wahrheitstafel her. " ++
+          "Füllen Sie dabei alle benannten Spalten vollständig aus. " ++
+          "Sie können Hilfsspalten verwenden. Kreuzen Sie anschließend die entsprechenden Namen an.")
+    False ->
+      paragraph $ text
+        ( "Wer lügt? Kreuzen Sie die entsprechenden Namen an. " ++
+          "Sie dürfen die bereitgestellte Wahrheitstafel verwenden, um das Ergebnis herzuleiten. " ++
+          "Die Nutzung der Tafel ist aber nicht verpflichtend und hat keinen Einfluss auf die Punktzahl. " ++
+          "Sie können diese auch leer lassen, wenn Sie die Aufgabe anderweitig lösen können."
+        )
   paragraph $ text
     ("Verwenden Sie dabei die atomaren Formeln A, B, C mit der Interpretation, " ++
     "dass eine Zuordnung von 'wahr' dafür steht, dass die entsprechende Person die Wahrheit sagt.")
