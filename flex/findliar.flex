@@ -102,6 +102,7 @@ import FlexTask.GenUtil (fromGen)
 import LogicTasks.Formula (TruthValue(..))
 import LogicTasks.Forms (tableForm)
 import FindLiarTask
+import TruthTables
 
 import Global
 import TaskSettings
@@ -168,10 +169,10 @@ checkers = [i|
 
 module Check (checkSemantics, checkSyntax) where
 
-import Control.Monad (when)
+import Control.Monad (when, unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (intercalate, transpose)
-import Data.Maybe (fromJust)
+import Data.Maybe (fromJust, catMaybes)
 import Data.Ratio ((%))
 import Data.Text (Text, unpack)
 
@@ -187,8 +188,10 @@ import Trees.Types
   ( SynTree(..)
   , BinOp(..)
   )
+import TruthTables
 
 import Global
+import TaskSettings
 
 
 toAllocationInverted :: [Namen] -> [(Char,Bool)]
@@ -199,42 +202,19 @@ toAllocationInverted liars =
     nameMatch B = 'B'
     nameMatch C = 'C'
 
-printAllocation :: [(Char,Bool)] -> String
-printAllocation =
-  intercalate ", " . map (\\(a,b) ->
-    [a] ++ "=" ++ show (if b then (1 :: Int) else (0 :: Int)))
-
-feedbackCompareHints :: OutputCapable m => Text -> [Namen] -> LangM m
-feedbackCompareHints unmatchedHint identifiedLiars = do
-  indent $ text $
-    "Widerspruch gefunden. " ++
-    selectionDisplay ++
-    " Das passt jedoch nicht zu dem folgenden Hinweis: " ++
-    unpack unmatchedHint
-  where
-    selectionDisplay = if null identifiedLiars
-      then
-        "Laut Auswahl lügt niemand."
-      else
-        "Die ausgewählten Lügner sind: " ++
-        show identifiedLiars ++ "."
-
-
-feedbackCompareChosenLiars :: OutputCapable m => [(Char, Bool)] -> SynTree BinOp Char -> LangM m
-feedbackCompareChosenLiars allocationFromLiars wrongLiar = do
-  indent $ text $
-    "Widerspruch gefunden: Die zu der getroffenen Lügner-Auswahl gehörende Belegung ist " ++
-    printAllocation allocationFromLiars ++ "." ++
-    " Jedoch wertet die angegebene Teilformel " ++
-    simplestDisplay wrongLiar ++
-    " unter dieser Belegung zu 0 (falsch) aus."
-
 checkSyntax :: OutputCapable m => TaskData -> Submission -> LangM m
 checkSyntax TaskData{..} Submission{..} = do
-  assertion (all (all (`elem` ['A','B','C']) . atomics) (submittedFormula : submittedParts)) $ text
+  let Table xs = submittedTable
+      mColumns = map fst $ take #{emptyColumns} $ drop #{staticColumns} xs
+      entered = catMaybes mColumns
+
+  assertion (all (all (`elem` ['A','B','C']) . atomics)
+    (submittedFormula : submittedParts ++ entered)) $ text
     "Alle angegebenen Formeln enthalten nur die bekannten atomaren Formeln A, B und C?"
-  #{if tableRequired then checkTruthTable else ""}
-  #{if printFeedbackImmediately then findContradictions True "submittedParts" else ""}
+  unless (not tableRequired && all (== Nothing) mColumns) $ assertion (noDuplicateColumns "ABC" entered) $ text
+    "Tabellenspalten existieren nur einmal?"
+  #{if tableRequired then checkTruthTable' else ""}
+  #{if printFeedbackImmediately then configurableChecks True "submittedParts" else ""}
   pure ()
 
 truthValuesToBinaryToIndex :: [Bool] -> Int
@@ -254,11 +234,13 @@ checkSemantics _ TaskData{..} Submission{..} = do
   let correctParts = zipWith isSemanticEqual formulaParts submittedParts
   yesNo (and correctParts) $ text
     "Aussagen sind korrekt übersetzt?"
+  yesNo (all (`isSubFormula` submittedFormula) submittedParts) $ text
+    "Die einzeln angegebenen Formeln sind Teilformeln der Gesamtformel?"
   let correctFormula = isSemanticEqual submittedFormula solutionFormula ||
                        isSemanticEqual submittedFormula (foldr1 (Binary And) submittedParts)
   yesNo correctFormula $ text
     "Gesamtformel ist korrekt zusammengestellt?"
-  #{if not printFeedbackImmediately then findContradictions False "submittedParts" else ""}
+  #{if not printFeedbackImmediately then configurableChecks False "submittedParts" else ""}
   let correctNames = identifiedLiars == listOfLiars
   yesNo correctNames $ text
     "Auswahl der Lügner ist korrekt?"
@@ -276,39 +258,41 @@ checkSemantics _ TaskData{..} Submission{..} = do
     solutionCode =
       [i|"Formel: " ++ simplestDisplay solutionFormula ++ "\\nKorrekte Einträge in Wahrheitstafel.\\nLügner: " ++ show listOfLiars|]
 
-    findContradictions :: Bool -> String -> String
-    findContradictions refusal submittedTrees =
-      let mode = if refusal then "refuse $" else "" :: String
-      in [i|
+    checkType :: String
+    checkType = if tableRequired then "assertion" else "yesNo"
+
+    configurableChecks :: Bool -> String -> String
+    configurableChecks refusal submittedTrees =
+      [i|
+  let Table tableEntries = submittedTable
+      (headers, columns) = unzip tableEntries
+      replaceF (Just (Leaf 'F')) = Just submittedFormula
+      replaceF a                = a
+
+      replaceFAll = map replaceF headers
+
+      theTable = #{startingTable} --ignore-length
+
+      zippedEntries = [(sf,b) | (Just sf,b) <- drop #{staticColumns} $ zip replaceFAll columns]
+      correctValues = all (`correctColumn` theTable) zippedEntries && not (all (null . catMaybes . snd) zippedEntries)
+  unless (not #{tableRequired} && all (all (== Nothing)) (drop #{staticColumns} columns)) $ #{checkType} correctValues $ text
+    "Tafel ist gefüllt und Tabellenspalten enthalten nur korrekt ermittelte Wahrheitswerte?"
+
   let allocationFromLiars = toAllocationInverted identifiedLiars
-      evaluated           = not . fromJust . evaluate allocationFromLiars
-      wrongLiars          = [formula | formula <- #{submittedTrees}, evaluated formula]
-  case wrongLiars of
-    liar:_ -> #{mode} feedbackCompareChosenLiars allocationFromLiars liar
-    [] -> pure ()
-  let unmatchedHints = [hint | (formula, hint) <- zip formulaParts hints, evaluated formula]
-  case unmatchedHints of
-    hint:_ -> #{mode} feedbackCompareHints hint identifiedLiars
-    [] -> pure ()
+
+  findContradictions #{refusal} allocationFromLiars (#{submittedTrees}) formulaParts identifiedLiars hints
     |]
 
-    checkTruthTable :: String
-    checkTruthTable =
+    checkTruthTable' :: String
+    checkTruthTable' =
       [i|
   let
     Table xs   = submittedTable
     columns    = map snd xs
     atomicCols = take #{staticColumns} columns
+    theTable = #{startingTable} --ignore-length
     atomicRows = filter (notElem Nothing) $ transpose atomicCols
-  when (nubOrd atomicRows /= atomicRows) $
-    refuse $ indent $ text $
-      "Mindestens eine Belegung kommt in der Wahrheitstafel mehrfach vor. " ++
-      "Es müssen alle Belegungen genau einmal vorkommen."
-  let theTable = #{startingTable} --ignore-length
-  when (atomicCols == map reverse theTable) $
-    refuse $ indent $ text $
-      "Die Spalten der atomaren Formeln sind invertiert. " ++
-      "Bitte legen Sie die Tafel so an wie in der Vorlesung vorgegeben."
+  checkTruthTable atomicCols theTable
   assertion (atomicCols == theTable) $ text
     "Spalten der atomaren Formeln ergeben eine korrekt geformte (aufsteigend geordnete) Wahrheitstafel?"
     |]
@@ -332,9 +316,7 @@ checkSemantics _ TaskData{..} Submission{..} = do
     |]
 
 startingTable :: [[Maybe TruthValue]]
-startingTable = map (Just . TruthValue . toEnum . digitToInt) <$>
-  transpose (pad . (`showBin` "") <$> [0 .. rows - 1])
-  where pad s = replicate (staticColumns - length s) '0' ++ s
+startingTable = toStartingTable staticColumns
 
 
 =============================================

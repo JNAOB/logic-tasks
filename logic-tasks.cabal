@@ -73,6 +73,7 @@ library
       Formula.Resolution
       Formula.Util
       Util
+      TruthTables
   other-modules:
       Auxiliary
       Formula.Parsing.Delayed.Internal
@@ -132,6 +133,7 @@ test-suite src-test
       TableSpec
       TestHelpers
       TreeToFormulaSpec
+      TruthTablesSpec
       Paths_logic_tasks
   hs-source-dirs:
       test

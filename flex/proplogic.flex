@@ -93,6 +93,7 @@ import Yesod
 
 import Trees.Types (BinOp(..), SynTree(..))
 import Trees.Print (simplestDisplay)
+import TruthTables
 
 import Global
 import TaskSettings
@@ -214,10 +215,7 @@ nonTableFields (a,b,c,d) =
 
 
 startingTable :: [[Maybe TruthValue]]
-startingTable = map (Just . TruthValue . toEnum . digitToInt) <$>
-    transpose (pad . (`showBin` "") <$> [0..rows -1])
-  where pad s = replicate (staticColumns - length s) '0' ++ s
-
+startingTable = toStartingTable staticColumns
 
 
 checkers :: SynTree BinOp Char -> [SynTree BinOp Char] -> String
@@ -256,6 +254,7 @@ import Trees.Types (
   )
 import Trees.Print (simplestDisplay)
 import Trees.Formula ()
+import TruthTables
 
 import qualified SAT.MiniSat            as Sat
 
@@ -271,56 +270,6 @@ toAllocation companion =
     nameMatch C = 'C'
     nameMatch D = 'D'
 
-printAllocation :: [(Char,Bool)] -> String
-printAllocation =
-  intercalate ", " . map (\\(a,b) ->
-    [a] ++ "=" ++ show (if b then (1 :: Int) else (0 :: Int)))
-
-feedbackCompareHints :: OutputCapable m => Text -> [Namen] -> LangM m
-feedbackCompareHints unmatchedHint identifiedCompanions = do
-  indent $ text $
-    "Widerspruch gefunden. " ++
-    selectionDisplay ++
-    " Das passt jedoch nicht zu dem folgenden Hinweis: " ++
-    unpack unmatchedHint
-  where
-    selectionDisplay = if null identifiedCompanions
-      then
-        "Laut Auswahl kommt niemand mit."
-      else
-        "Die ausgewählten Begleiter sind: " ++
-        show identifiedCompanions ++ "."
-
-
-feedbackCompareChosenCompanions :: OutputCapable m => [(Char, Bool)] -> SynTree BinOp Char -> LangM m
-feedbackCompareChosenCompanions allocationFromCompanions wrongCompanions = do
-  indent $ text $
-    "Widerspruch gefunden: Die zu der getroffenen Begleiter-Auswahl gehörende Belegung ist " ++
-    printAllocation allocationFromCompanions ++ "." ++
-    " Jedoch wertet die angegebene Formel " ++
-    simplestDisplay wrongCompanions ++
-    " unter dieser Belegung zu 0 (falsch) aus."
-
-
-correctColumn :: (SynTree BinOp Char,[Maybe TruthValue]) -> Bool
-correctColumn (f,bs) = all lookFor allocationsAndValues
-  where
-    ones = Sat.solve_all $ convert f
-    allocations = filter ((`elem` atoms) . fst) <$>
-      #{map (zip "ABCD" . map (truth . fromJust)) $ transpose startingTable} --ignore-length
-    allocationsAndValues = [(truth a,b) | (Just a,b) <- zip bs allocations]
-    lookFor (True,a) = fromList a `elem` ones
-    lookFor (False,a) = fromList a `notElem` ones
-    atoms = toList f
-
-
-
-isSubFormula :: SynTree BinOp Char -> SynTree BinOp Char -> Bool
-isSubFormula a b = noSpaces a `isInfixOf` noSpaces b
-  where
-    noSpaces = filter (/=' ') . show
-
-
 dropStatic :: [a] -> [a]
 dropStatic = drop #{staticColumns}
 
@@ -335,7 +284,7 @@ splitConjunctions f = [f]
 
 checkSyntax :: OutputCapable m => TaskData -> Submission -> LangM m
 checkSyntax (_, hints, _) (Table xs,f,n) = do
-    #{if tableRequired then checkTruthTable else ""}
+    #{if tableRequired then "checkTruthTable atomicColumns startingTable" else "" :: String}
     assertion (notElem 'E' $ concatMap toList $ f : entered) $ text
       "Eva (E) kommt nicht in Formeln vor?"
     assertion (
@@ -343,22 +292,25 @@ checkSyntax (_, hints, _) (Table xs,f,n) = do
       all (`elem` solutionAtoms) (toList f)
       )
       $ text "Es wurden nur bekannte atomare Formeln genutzt?"
-    unless (not tableRequired && all (all (==Nothing)) atomicRows) $ assertion (nubOrd atomicRows == atomicRows) $ text
-      "Alle vollständig eingetragenen Belegungen kommen nur einmal in Tafel vor?"
-    unless (not tableRequired && all (== Nothing) mColumns) $ assertion (all noDuplicate entered) $ text
+    unless (not tableRequired && all (== Nothing) mColumns) $ assertion (noDuplicateColumns "ABCD" entered) $ text
       "Tabellenspalten existieren nur einmal?"
     assertion (not (null n)) $ text
       "Es wurde mindestens ein Name angekreuzt? (Alleine gehen ist ausgeschlossen.)"
-    #{if printFeedbackImmediately then findContradictions True else ""}
+    #{if printFeedbackImmediately then configurableChecks True else ""}
     pure ()
   where
+    (headers,columns) = unzip xs
     fs = map fst xs
     atomicColumns = take #{staticColumns} $ map snd xs
     mColumns = dropStatic fs
     entered = catMaybes mColumns
-    noDuplicate formula = formula `notElem` (map Leaf "ABCD" ++ delete formula entered)
     atomicRows = filter (notElem Nothing) $ transpose atomicColumns
     solutionAtoms = #{show $ toList fSol} --ignore-length
+    replaceF (Just (Leaf 'F')) = Just f
+    replaceF a                   = a
+
+    replaceFAll = map replaceF headers
+    zippedEntries = [(sf,b)| (Just sf,b) <- dropStatic $ zip replaceFAll columns]
 
 
 checkSemantics :: OutputCapable m => a -> (b,[String],[Namen]) -> Submission -> Rated m
@@ -367,16 +319,13 @@ checkSemantics _ (_,hints,nSol) (Table xs,f,n) = do
     let subFormulas = all (\\e -> e `isSubFormula` f || e `elem` negations) $ catMaybes $ dropStatic replaceFAll
     unless (not tableRequired && all (== Nothing) (dropStatic headers)) $ #{checkType} subFormulas $ text
       "Als weitere Tabellenspalten kommen (neben negierten atomaren Formeln) nur Teilformeln der Gesamtformel vor?"
-    let correctValues = all correctColumn zippedEntries && not (all (null . catMaybes . snd) zippedEntries)
-    unless (not tableRequired && all (all (== Nothing)) (dropStatic columns)) $ #{checkType} correctValues $ text
-      "Tafel ist gefüllt und Tabellenspalten enthalten nur korrekt ermittelte Wahrheitswerte?"
     yesNo (all (`elem` f) "ABCD") $ text
        "Gesamtformel enthält alle vorkommenden atomaren Formeln?"
     let correctFormula = isSemanticEqual (#{fSol}) f --ignore-length
     yesNo correctFormula $ text "Gesamtformel ist korrekt?"
     let correctNames = n == nSol
     yesNo correctNames $ text "Die Auflistung der Begleitenden ist korrekt?"
-    #{if not printFeedbackImmediately then findContradictions False else ""}
+    #{if not printFeedbackImmediately then configurableChecks False else "let correctValues = True"}
     #{correctTask}
     res <- printSolutionAndAssertWithMinimum (MinimumThreshold (1 % 4)) maybeAnswer points
     pure res
@@ -403,31 +352,17 @@ checkSemantics _ (_,hints,nSol) (Table xs,f,n) = do
     checkType :: String
     checkType = if tableRequired then "assertion" else "yesNo"
 
-    findContradictions :: Bool -> String
-    findContradictions refusal =
-      let mode = if refusal then "refuse $" else "" :: String
-      in [i|
-    let submittedParts = splitConjunctions f
-    let allocationFromCompanions = toAllocation n
-        evaluated           = not . fromJust . evaluate allocationFromCompanions
-        wrongParts          = [formula | formula <- submittedParts, evaluated formula]
-    case wrongParts of
-      companion:_ -> #{mode} feedbackCompareChosenCompanions allocationFromCompanions companion
-      [] -> pure ()
-    let unmatchedHints = [hint | (formula, hint) <- zip #{formulaParts} (map pack hints), evaluated formula]
-    case unmatchedHints of
-      hint:_ -> #{mode} feedbackCompareHints hint n
-      [] -> pure ()
-    |]
-
-    checkTruthTable :: String
-    checkTruthTable =
+    configurableChecks :: Bool -> String
+    configurableChecks refusal =
       [i|
-    when (atomicColumns == map reverse startingTable) $ refuse $ indent $ text $
-      "Die Spalten der atomaren Formeln sind invertiert. " ++
-      "Bitte legen Sie die Tafel so an wie in der Vorlesung vorgegeben."
-    assertion (nubOrd atomicRows == atomicRows) $ text
-      "Alle vollständig eingetragenen Belegungen kommen nur einmal in Tafel vor?"
+    let correctValues = all (`correctColumn` startingTable) zippedEntries && not (all (null . catMaybes . snd) zippedEntries)
+    unless (not tableRequired && all (all (== Nothing)) (dropStatic columns)) $ #{checkType} correctValues $ text
+      "Tafel ist gefüllt und Tabellenspalten enthalten nur korrekt ermittelte Wahrheitswerte?"
+
+    let submittedParts = splitConjunctions f
+        allocationFromCompanions = toAllocation n
+
+    findContradictions #{refusal} allocationFromCompanions submittedParts (#{formulaParts}) n (map pack hints)
     |]
 
     correctTask :: String
